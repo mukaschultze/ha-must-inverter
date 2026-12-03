@@ -418,5 +418,9 @@ class MustInverter:
             "model": self.data.get("InverterMachineType", self.model),
             "hw_version": self.data.get("InverterHardwareVersion"),
             "sw_version": self.data.get("InverterSoftwareVersion"),
-            "serial_number": self.data["InverterSerialNumber"],
+            # The device registry requires strings for these fields. Since Home Assistant
+            # 2026.12.0 a non-string value raises a TypeError instead of only warning, which
+            # made every platform fail with "Not adding entity, error adding device".
+            # The serial is decoded from two holding registers, so it is an int here.
+            "serial_number": str(self.data["InverterSerialNumber"]),
         }
