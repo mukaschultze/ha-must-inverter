@@ -43,7 +43,7 @@ class MustInverterSensor(SensorEntity):
 
         if self._attr_native_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR:
             self._attr_state_class = SensorStateClass.TOTAL_INCREASING
-        elif self._attr_options is None:
+        elif self._attr_options is None and self._attr_native_unit_of_measurement is not None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
 
     async def async_added_to_hass(self):
