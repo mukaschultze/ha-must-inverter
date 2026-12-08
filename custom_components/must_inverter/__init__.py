@@ -305,6 +305,8 @@ class MustInverter:
                 )
 
         read = {}
+        # Ranges in a row the inverter didn't answer
+        consecutive_timeouts = 0
 
         try:
             for register in registersAddresses:
@@ -321,6 +323,7 @@ class MustInverter:
                     _LOGGER.debug("reading modbus data from %s to %s (%s)", start, end, count)
 
                     registers = await self._unit.read_holding_registers(start, count)
+                    consecutive_timeouts = 0
 
                     if len(registers) != count:
                         _LOGGER.warning(
@@ -350,14 +353,26 @@ class MustInverter:
                 except asyncio.exceptions.CancelledError:
                     _LOGGER.warning("cancelled modbus read")
                     raise
-                except (ModbusConnectionError, ModbusTimeoutError) as ex:
-                    # The link is down or the inverter is not answering, the
-                    # remaining ranges would fail the same way. The connection
-                    # is re-established by the next poll. A serial proxy whose
-                    # ESPHome device hasn't loaded yet fails this way too.
+                except ModbusConnectionError as ex:
+                    # The link is down, the remaining ranges would fail the same
+                    # way. The connection is re-established by the next poll. A
+                    # serial proxy whose ESPHome device hasn't loaded yet fails
+                    # this way too.
                     _LOGGER.warning("unable to read modbus data at address %s: %s", start, ex)
                     return False
+                except ModbusTimeoutError as ex:
+                    # The shared connection doesn't retry, so a single lost reply
+                    # times out, and some inverters stay silent on ranges they
+                    # don't support. Skip the range, but stop once two in a row
+                    # go unanswered: the inverter is gone, don't wait out the rest.
+                    consecutive_timeouts += 1
+                    if consecutive_timeouts >= 2:
+                        _LOGGER.warning("inverter not answering, last at address %s: %s", start, ex)
+                        return False
+                    _LOGGER.warning("no answer reading modbus data at address %s, skipping: %s", start, ex)
                 except ModbusError as ex:
+                    # An exception response, so the inverter is answering
+                    consecutive_timeouts = 0
                     _LOGGER.error("error reading modbus data at address %s: %s", start, ex)
                 except Exception:
                     _LOGGER.error("error reading modbus data at address %s", start, exc_info=True)
