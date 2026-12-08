@@ -82,8 +82,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         try:
             inverter = MustInverter(hass, entry)
         except HomeAssistantError as ex:
-            # Another integration holds the same port with different link settings
-            raise ConfigEntryError(str(ex)) from ex
+            # Something else holds the same port with different link settings: another
+            # integration, another inverter on the port, or an options flow probing new
+            # settings. Retry, so the entry comes back once the conflict is gone.
+            raise ConfigEntryNotReady(str(ex)) from ex
 
         # The shared connection is opened on demand by the first read
         successReading = await inverter._async_refresh_modbus_data()
@@ -220,9 +222,6 @@ class MustInverter:
 
         try:
             update_result = await self.read_modbus_data()
-        except ConfigEntryNotReady as ex:
-            _LOGGER.warning("modbus connection not ready: %s", ex)
-            update_result = False
         except Exception:
             _LOGGER.exception("error reading inverter data", exc_info=True)
             update_result = False
@@ -354,14 +353,12 @@ class MustInverter:
                 except (ModbusConnectionError, ModbusTimeoutError) as ex:
                     # The link is down or the inverter is not answering, the
                     # remaining ranges would fail the same way. The connection
-                    # is re-established by the next poll.
+                    # is re-established by the next poll. A serial proxy whose
+                    # ESPHome device hasn't loaded yet fails this way too.
                     _LOGGER.warning("unable to read modbus data at address %s: %s", start, ex)
                     return False
                 except ModbusError as ex:
                     _LOGGER.error("error reading modbus data at address %s: %s", start, ex)
-                except ConfigEntryNotReady:
-                    # Raised while the ESPHome integration providing a serial proxy has not loaded yet
-                    raise
                 except Exception:
                     _LOGGER.error("error reading modbus data at address %s", start, exc_info=True)
         finally:

@@ -61,7 +61,7 @@
     },
     "error": {
       "cannot_connect": "Não foi possível ler os dados do inversor. Verifique o cabo, a porta serial e as configurações de conexão.",
-      "port_in_use": "Esta porta já está em uso por outra integração com configurações seriais diferentes."
+      "port_in_use": "Esta porta já está em uso com configurações seriais diferentes, por outra integração ou outro inversor na mesma porta. Tudo em uma mesma porta precisa usar as mesmas configurações seriais: altere-as nos outros primeiro, ou remova-os."
     }
   },
   "options": {
@@ -125,7 +125,7 @@
     },
     "error": {
       "cannot_connect": "Não foi possível ler os dados do inversor. Verifique o cabo, a porta serial e as configurações de conexão.",
-      "port_in_use": "Esta porta já está em uso por outra integração com configurações seriais diferentes."
+      "port_in_use": "Esta porta já está em uso com configurações seriais diferentes, por outra integração ou outro inversor na mesma porta. Tudo em uma mesma porta precisa usar as mesmas configurações seriais: altere-as nos outros primeiro, ou remova-os."
     }
   },
   "issues": {

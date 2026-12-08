@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 from homeassistant.components.modbus import async_get_temporary_unit
 from homeassistant.components.modbus.connection import async_get_connection_info
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.schema_config_entry_flow import (
     SchemaCommonFlowHandler,
     SchemaConfigFlowHandler,
@@ -161,9 +161,10 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
             relinking = await hass.config_entries.async_unload(entry.entry_id)
 
     # The connection's timeout is the largest one its units ask for, recorded per unit
-    # id and kept after the probe releases the unit. Probe with the submitted timeout,
-    # then put back what the unit had before: the loaded entry's own timeout, or nothing.
-    # Leave it alone when another entry holds the same unit id, as it is that entry's.
+    # id and kept after the probe releases the unit. Probe with the submitted timeout
+    # when it could be longer than the one in effect, then put back what the unit had
+    # before: the loaded entry's own timeout, or nothing. Leave it alone when another
+    # entry holds the same unit id, as it is that entry's.
     holders = {
         entry_id
         for info in async_get_connection_info(hass)
@@ -172,12 +173,13 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
         if options[CONF_DEVICE_ID] in unit_ids
     }
     own_entry_id = entry.entry_id if entry is not None else None
-    held_elsewhere = bool(holders - {own_entry_id})
+    stored_timeout = entry.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT) if own_entry_id in holders else None
+    require = not holders - {own_entry_id} and (stored_timeout is None or options[CONF_TIMEOUT] > stored_timeout)
 
     succeeded = False
     try:
         async with async_get_temporary_unit(hass, params, options[CONF_DEVICE_ID]) as unit:
-            if not held_elsewhere:
+            if require:
                 unit.require_timeout(options[CONF_TIMEOUT])
                 if unit.connected:
                     # A live link keeps the timeout it was opened with, and a raised one only
@@ -186,18 +188,14 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
             try:
                 await unit.read_holding_registers(PROBE_ADDRESS, PROBE_COUNT)
             finally:
-                if not held_elsewhere:
-                    held_by_entry = own_entry_id in holders
-                    unit.require_timeout(entry.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT) if held_by_entry else None)
+                if require:
+                    unit.require_timeout(stored_timeout)
         succeeded = True
-    except ConfigEntryNotReady as ex:
-        # The ESPHome integration providing the serial proxy has not loaded yet
-        _LOGGER.warning("serial port not ready: %s", ex)
-        raise SchemaFlowError("cannot_connect") from ex
     except HomeAssistantError as ex:
         _LOGGER.warning("serial port in use: %s", ex)
         raise SchemaFlowError("port_in_use") from ex
     except (ModbusError, OSError) as ex:
+        # Also how a serial proxy whose ESPHome device hasn't loaded yet fails
         _LOGGER.warning("unable to talk to the inverter: %s", ex)
         raise SchemaFlowError("cannot_connect") from ex
     finally:

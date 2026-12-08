@@ -61,7 +61,7 @@
     },
     "error": {
       "cannot_connect": "Unable to read from the inverter. Check the cable, the serial port and the connection settings.",
-      "port_in_use": "This port is already used by another integration with different serial settings."
+      "port_in_use": "This port is already in use with different serial settings, by another integration or another inverter on the same port. Everything on one port has to use the same serial settings: change them on the others first, or remove them."
     }
   },
   "options": {
@@ -125,7 +125,7 @@
     },
     "error": {
       "cannot_connect": "Unable to read from the inverter. Check the cable, the serial port and the connection settings.",
-      "port_in_use": "This port is already used by another integration with different serial settings."
+      "port_in_use": "This port is already in use with different serial settings, by another integration or another inverter on the same port. Everything on one port has to use the same serial settings: change them on the others first, or remove them."
     }
   },
   "issues": {

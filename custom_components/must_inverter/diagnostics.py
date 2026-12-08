@@ -10,6 +10,8 @@ from .__init__ import MustInverter
 
 # Add more fields that might contain sensitive information
 TO_REDACT = {
+    # Can hold a device server address or an ESPHome entry id
+    "device",
     "host",
     "port",
     "serial_number",
