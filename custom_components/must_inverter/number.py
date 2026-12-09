@@ -5,7 +5,7 @@ from homeassistant.components.number import NumberEntity
 from homeassistant.core import callback
 from homeassistant.const import Platform
 
-from .const import DOMAIN, RANGES, Sensor
+from .const import DOMAIN, RANGES, Range, Sensor
 from .__init__ import MustInverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,12 +41,35 @@ class MustInverterNumber(NumberEntity):
         self._attr_device_class = sensor_info.device_class
         self._attr_entity_registry_enabled_default = sensor_info.enabled
 
-        if self._key in RANGES:
-            range = RANGES.get(self._key)(self._inverter.data)
+    def _range(self) -> Range | None:
+        """Return the limits of a number that has its own, None while they can't be worked out."""
+        if (get_range := RANGES.get(self._key)) is None:
+            return None
+        try:
+            return get_range(self._inverter.data)
+        except KeyError:
+            # Some limits come from other registers (the battery voltage grade, the rated
+            # current), in a range that may not have been read yet. A poll can skip a
+            # range the inverter didn't answer, so this can't be resolved at setup.
+            return None
 
-            self._attr_native_min_value = range.min
-            self._attr_native_max_value = range.max
-            self._attr_native_step = range.step
+    @property
+    def native_min_value(self) -> float:
+        if (limits := self._range()) is not None:
+            return limits.min
+        return super().native_min_value
+
+    @property
+    def native_max_value(self) -> float:
+        if (limits := self._range()) is not None:
+            return limits.max
+        return super().native_max_value
+
+    @property
+    def native_step(self) -> float | None:
+        if (limits := self._range()) is not None:
+            return limits.step
+        return super().native_step
 
     async def async_added_to_hass(self):
         self._inverter.async_add_must_inverter_sensor(self._inverter_data_updated)
@@ -76,4 +99,10 @@ class MustInverterNumber(NumberEntity):
 
     @property
     def available(self) -> dict[str, Any] | None:
-        return self._inverter.available and self._key in self._inverter.data
+        # Unavailable while its limits are unknown, rather than falling back to the
+        # default 0-100 and letting an out-of-range value be written to the inverter
+        return (
+            self._inverter.available
+            and self._key in self._inverter.data
+            and (self._key not in RANGES or self._range() is not None)
+        )
