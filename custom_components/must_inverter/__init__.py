@@ -186,6 +186,12 @@ class MustInverter:
         self._device_id = entry.options.get(CONF_DEVICE_ID, DEFAULT_DEVICE_ID)
         self._unit = async_get_unit(hass, entry, create_modbus_params(entry.options), self._device_id)
         self._unit.require_timeout(entry.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT))
+        # Some inverters ignore a request sent right after their own reply: a MUST
+        # PV18-3024 PRO (PV1800 series, firmware 2.17.13) answers nothing to a frame
+        # sent 3 ms after the previous response, while the same request after 2 s of
+        # silence is answered. pymodbus hid this with its retries, the shared
+        # connection has none, so pace the link explicitly.
+        self._unit.set_message_spacing(0.25)
         self._scan_interval = timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL))
         self._reading = False
         # Whether the last poll read the inverter
