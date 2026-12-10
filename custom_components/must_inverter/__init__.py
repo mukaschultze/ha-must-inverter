@@ -243,6 +243,10 @@ class MustInverter:
         return update_result
 
     @property
+    def options(self):
+        return self._entry.options
+
+    @property
     def name(self):
         return self._entry.options.get(CONF_NAME, self.data.get("InverterMachineType", self.model))
 

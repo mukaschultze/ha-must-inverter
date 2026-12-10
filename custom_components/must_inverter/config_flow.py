@@ -1,4 +1,5 @@
 import logging
+import os
 import probatio as vol
 
 from collections.abc import Mapping
@@ -37,10 +38,19 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_DEVICE_ID,
     DEFAULT_TIMEOUT,
+    grid_charge_model_max,
+    CONF_GRID_CHARGE_MAX,
+    CONF_GRID_CHARGE_STEP,
+    DEFAULT_GRID_CHARGE_LIMIT,
+    DEFAULT_GRID_CHARGE_MAX,
+    DEFAULT_GRID_CHARGE_STEP,
+    GRID_CHARGE_MIN,
+    GRID_CHARGE_STEPS,
     DEFAULT_BAUDRATE,
     DEFAULT_PARITY,
     DEFAULT_STOPBITS,
     DEFAULT_BYTESIZE,
+    MODEL_PV1800,
     SUPPORTED_MODELS,
     CONF_BAUDRATE,
     CONF_PARITY,
@@ -135,8 +145,38 @@ MODBUS_SCHEMA = vol.Schema(
         # The shared connection rejects negative timeouts
         vol.Required(CONF_TIMEOUT, default=DEFAULT_TIMEOUT): vol.All(vol.Coerce(float), vol.Range(min=0.1)),
         vol.Required(CONF_DEVICE_ID, default=DEFAULT_DEVICE_ID): int,
+        # 0 keeps the ceiling of the model nameplate; the upper bound depends on the model and
+        # is clamped where the range is computed, not here
+        vol.Required(CONF_GRID_CHARGE_MAX, default=DEFAULT_GRID_CHARGE_MAX): vol.All(
+            vol.Coerce(float), vol.Range(min=0)
+        ),
+        vol.Required(CONF_GRID_CHARGE_STEP, default=DEFAULT_GRID_CHARGE_STEP): selector(
+            {
+                "select": {
+                    # A dropdown, like the serial step: three radio rows would push the
+                    # submit button of this step below the fold on a laptop
+                    "mode": SelectSelectorMode.DROPDOWN,
+                    "options": list(GRID_CHARGE_STEPS),
+                }
+            }
+        ),
     }
 )
+
+
+def _same_endpoint(left: tuple, right: tuple) -> bool:
+    """Return whether two endpoints address the same device, following /dev/serial/by-id links.
+
+    A serial endpoint is the path it was configured with, so `/dev/ttyUSB0` and its
+    `/dev/serial/by-id/...` symlink look like two different devices even though they are one
+    port. Treating them as different leaves the loaded entry holding the port while the probe
+    opens it again, and the probe then fails with "could not open serial port".
+    """
+    if left == right:
+        return True
+    if left[0] == right[0] == "serial":
+        return os.path.realpath(str(left[1])) == os.path.realpath(str(right[1]))
+    return False
 
 
 async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict[str, Any]) -> dict[str, Any]:
@@ -157,7 +197,7 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
     relinking = False
     if entry is not None and entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY):
         current = create_modbus_params(entry.options)
-        if current.endpoint == params.endpoint and current != params:
+        if _same_endpoint(current.endpoint, params.endpoint) and current != params:
             relinking = await hass.config_entries.async_unload(entry.entry_id)
 
     # The connection's timeout is the largest one its units ask for, recorded per unit
@@ -168,7 +208,7 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
     holders = {
         entry_id
         for info in async_get_connection_info(hass)
-        if info.endpoint == params.endpoint
+        if _same_endpoint(info.endpoint, params.endpoint)
         for entry_id, unit_ids in info.units.items()
         if options[CONF_DEVICE_ID] in unit_ids
     }
@@ -207,6 +247,33 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
     return user_input
 
 
+async def grid_charge_placeholders(handler: SchemaCommonFlowHandler) -> dict[str, str]:
+    """Say which ceiling 0 ("from the model") resolves to for the inverter being configured."""
+    flow = handler.parent_handler
+    options = handler.options
+    inverter = None
+    if (entry := getattr(flow, "config_entry", None)) is not None:
+        inverter = flow.hass.data.get(DOMAIN, {}).get(entry.entry_id, {}).get("inverter")
+    if inverter is None:
+        # Config flow: the rated power (and the real model, under autodetect) arrive with the
+        # first poll, so this is the conservative pv1800 default, not a measured value
+        model = options.get(CONF_MODEL)
+        if model in (None, "autodetect"):
+            model = MODEL_PV1800
+        ceiling = DEFAULT_GRID_CHARGE_LIMIT.get(model, GRID_CHARGE_MIN)
+        return {"grid_charge_auto": f"{ceiling:g} A (assumed - the rated power is known after setup)"}
+    data = inverter.data
+    model = options.get(CONF_MODEL)
+    if model in (None, "autodetect"):
+        model = data.get("InverterMachineType")
+    ceiling = grid_charge_model_max(model, data)
+    rated = data.get("RatedPower")
+    shown = f"{ceiling:g} A"
+    if model and rated:
+        shown += f" ({str(model).upper()}, {rated} W)"
+    return {"grid_charge_auto": shown}
+
+
 # needs to be async, probably a bug in HA
 async def next_step(user_input):
     return user_input.get(CONF_MODE)
@@ -220,7 +287,11 @@ CONFIG_FLOW: Mapping[str, SchemaFlowStep] = {
     "serial": SchemaFlowFormStep(schema=SERIAL_SCHEMA, next_step="modbus"),
     "tcp": SchemaFlowFormStep(schema=TCP_SCHEMA, next_step="modbus"),
     "udp": SchemaFlowFormStep(schema=UDP_SCHEMA, next_step="modbus"),
-    "modbus": SchemaFlowFormStep(schema=MODBUS_SCHEMA, validate_user_input=validate_connection),
+    "modbus": SchemaFlowFormStep(
+        schema=MODBUS_SCHEMA,
+        validate_user_input=validate_connection,
+        description_placeholders=grid_charge_placeholders,
+    ),
 }
 
 OPTIONS_FLOW: Mapping[str, SchemaFlowStep] = {

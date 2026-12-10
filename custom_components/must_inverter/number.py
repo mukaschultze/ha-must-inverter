@@ -5,7 +5,19 @@ from homeassistant.components.number import NumberEntity
 from homeassistant.core import callback
 from homeassistant.const import Platform
 
-from .const import DOMAIN, RANGES, Range, Sensor
+from .const import (
+    DOMAIN,
+    CONF_GRID_CHARGE_MAX,
+    GRID_CHARGE_KEY,
+    RANGES,
+    Range,
+    Sensor,
+    battery_c_rate,
+    battery_type_name,
+    grid_charge_model_max,
+    grid_charge_range,
+    recommended_grid_charge_current,
+)
 from .__init__ import MustInverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -43,6 +55,10 @@ class MustInverterNumber(NumberEntity):
 
     def _range(self) -> Range | None:
         """Return the limits of a number that has its own, None while they can't be worked out."""
+        if self._key == GRID_CHARGE_KEY:
+            # Limits from the nameplate table of the model and the entry options, both
+            # known at any time, so this number never has to be unavailable
+            return grid_charge_range(self._inverter.model, self._inverter.data, self._inverter.options)
         if (get_range := RANGES.get(self._key)) is None:
             return None
         try:
@@ -87,11 +103,41 @@ class MustInverterNumber(NumberEntity):
             return self._inverter.data[self._key] * self._coeff
 
     async def async_set_native_value(self, value: float) -> None:
+        if (limits := self._range()) is not None and self._key == GRID_CHARGE_KEY:
+            # The inverter applies only multiples of the step on some models, and the frontend
+            # does not clamp what it is given: snap and clamp here so the state we show is the
+            # value the inverter actually stores
+            if limits.step > 1:
+                value = round(value / limits.step) * limits.step
+            value = max(limits.min, min(limits.max, value))
         integer = int(round(value / self._coeff))
 
         await self._inverter.write_modbus_data(self._address, integer)
         if self._key in self._inverter.data:
             self._inverter.data[self._key] = integer  # optmiistic update
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._key != GRID_CHARGE_KEY:
+            return None
+        data = self._inverter.data
+        limits = self._range()
+        return {
+            # Advisory only: the inverter is not limited by these values, they just say what
+            # is safe for the battery that is configured
+            "model_max_current": grid_charge_model_max(self._inverter.model, data),
+            # what 0 ("from the model") in grid_charge_max resolves to, and whether it is in use
+            "max_current_source": (
+                "grid_charge_max override"
+                if float(self._inverter.options.get(CONF_GRID_CHARGE_MAX) or 0) > 0
+                else "auto (model nameplate)"
+            ),
+            "recommended_current": recommended_grid_charge_current(self._inverter.model, data, self._inverter.options),
+            "battery_capacity_ah": data.get("BatteryAh"),
+            "battery_type": battery_type_name(data.get("BatteryType")),
+            "battery_c_rate": battery_c_rate(data.get("BatteryType")),
+            "step": limits.step if limits is not None else None,
+        }
 
     @property
     def device_info(self) -> dict[str, Any] | None:
