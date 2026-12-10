@@ -36,14 +36,22 @@
         "title": "TCP",
         "data": {
           "host": "Host",
-          "port": "Port"
+          "port": "Port",
+          "advanced_options": "Show the advanced Modbus settings"
+        },
+        "data_description": {
+          "advanced_options": "Adds the Modbus device id and the answer timeout. Meant for experienced users: a wrong device id leaves the integration reading nothing, so change it only if you are sure what you are doing."
         }
       },
       "udp": {
         "title": "UDP",
         "data": {
           "host": "Host",
-          "port": "Port"
+          "port": "Port",
+          "advanced_options": "Show the advanced Modbus settings"
+        },
+        "data_description": {
+          "advanced_options": "Adds the Modbus device id and the answer timeout. Meant for experienced users: a wrong device id leaves the integration reading nothing, so change it only if you are sure what you are doing."
         }
       },
       "modbus": {
@@ -100,14 +108,22 @@
         "title": "TCP",
         "data": {
           "host": "Host",
-          "port": "Port"
+          "port": "Port",
+          "advanced_options": "Show the advanced Modbus settings"
+        },
+        "data_description": {
+          "advanced_options": "Adds the Modbus device id and the answer timeout. Meant for experienced users: a wrong device id leaves the integration reading nothing, so change it only if you are sure what you are doing."
         }
       },
       "udp": {
         "title": "UDP",
         "data": {
           "host": "Host",
-          "port": "Port"
+          "port": "Port",
+          "advanced_options": "Show the advanced Modbus settings"
+        },
+        "data_description": {
+          "advanced_options": "Adds the Modbus device id and the answer timeout. Meant for experienced users: a wrong device id leaves the integration reading nothing, so change it only if you are sure what you are doing."
         }
       },
       "modbus": {
