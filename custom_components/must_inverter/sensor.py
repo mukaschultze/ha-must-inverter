@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
@@ -26,6 +27,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
     return True
 
 
+def _display_precision(sensor_info: Sensor) -> int:
+    """Decimal places the register can actually resolve."""
+    if sensor_info.unit == UnitOfEnergy.KILO_WATT_HOUR:
+        # accumulated_kwh() combines a kWh register with a 0.1 kWh one
+        return 1
+    if not sensor_info.coeff:
+        return 0
+    return max(0, -Decimal(str(sensor_info.coeff)).as_tuple().exponent)
+
+
 class MustInverterSensor(SensorEntity):
     def __init__(self, inverter: MustInverter, sensor_info: Sensor):
         """Initialize the sensor."""
@@ -46,6 +57,11 @@ class MustInverterSensor(SensorEntity):
         elif self._attr_options is None and self._attr_native_unit_of_measurement is not None:
             self._attr_state_class = SensorStateClass.MEASUREMENT
 
+        if self._attr_options is None and self._attr_native_unit_of_measurement is not None:
+            # Without this, Home Assistant falls back to its per-device-class default
+            # (0 decimals for V, Hz, W...), which hides the register's resolution.
+            self._attr_suggested_display_precision = _display_precision(sensor_info)
+
     async def async_added_to_hass(self):
         self._inverter.async_add_must_inverter_sensor(self._inverter_data_updated)
 
@@ -57,7 +73,7 @@ class MustInverterSensor(SensorEntity):
         self.async_write_ha_state()
 
     @property
-    def state(self):
+    def native_value(self):
         if self._key in self._inverter.data:
             if self._attr_options is not None:
                 return self._attr_options[self._inverter.data[self._key]]
