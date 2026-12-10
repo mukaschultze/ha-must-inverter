@@ -51,6 +51,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Optional checkbox that opens the advanced Modbus step; experts only
+CONF_ADVANCED = "advanced_options"
+
 # Registers read to check the inverter is answering, valid for every supported model
 PROBE_ADDRESS = 20001
 PROBE_COUNT = 3
@@ -65,7 +68,7 @@ SERIAL_SCHEMA = vol.Schema(
         vol.Required(CONF_PARITY, default=DEFAULT_PARITY): selector(
             {
                 "select": {
-                    "mode": SelectSelectorMode.LIST,
+                    "mode": SelectSelectorMode.DROPDOWN,
                     "translation_key": CONF_PARITY,
                     # Lowercase as hassfest requires for translated options
                     "options": ["n", "e", "o"],
@@ -75,7 +78,7 @@ SERIAL_SCHEMA = vol.Schema(
         vol.Required(CONF_STOPBITS, default=DEFAULT_STOPBITS): selector(
             {
                 "select": {
-                    "mode": SelectSelectorMode.LIST,
+                    "mode": SelectSelectorMode.DROPDOWN,
                     "options": ["1", "2"],
                 }
             }
@@ -83,11 +86,12 @@ SERIAL_SCHEMA = vol.Schema(
         vol.Required(CONF_BYTESIZE, default=DEFAULT_BYTESIZE): selector(
             {
                 "select": {
-                    "mode": SelectSelectorMode.LIST,
+                    "mode": SelectSelectorMode.DROPDOWN,
                     "options": ["7", "8"],
                 }
             }
         ),
+        vol.Optional(CONF_ADVANCED, default=False): bool,
     }
 )
 
@@ -95,6 +99,7 @@ TCP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_PORT, default=502): int,
+        vol.Optional(CONF_ADVANCED, default=False): bool,
     }
 )
 
@@ -102,6 +107,7 @@ UDP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST): str,
         vol.Required(CONF_PORT, default=502): int,
+        vol.Optional(CONF_ADVANCED, default=False): bool,
     }
 )
 
@@ -212,14 +218,19 @@ async def next_step(user_input):
     return user_input.get(CONF_MODE)
 
 
+async def connection_next_step(user_input) -> str | None:
+    """Open the advanced Modbus step only when the user asked for it."""
+    return "modbus" if user_input.get(CONF_ADVANCED) else None
+
+
 CONFIG_FLOW: Mapping[str, SchemaFlowStep] = {
     "user": SchemaFlowFormStep(next_step="common"),
     # Reconfigure is not yet supported by SchemaConfigFlowHandler as it creates a new entry instead of updating the existing one
     # "reconfigure": SchemaFlowFormStep(next_step="common"),
     "common": SchemaFlowFormStep(schema=COMMON_SCHEMA, next_step=next_step),
-    "serial": SchemaFlowFormStep(schema=SERIAL_SCHEMA, next_step="modbus"),
-    "tcp": SchemaFlowFormStep(schema=TCP_SCHEMA, next_step="modbus"),
-    "udp": SchemaFlowFormStep(schema=UDP_SCHEMA, next_step="modbus"),
+    "serial": SchemaFlowFormStep(schema=SERIAL_SCHEMA, next_step=connection_next_step),
+    "tcp": SchemaFlowFormStep(schema=TCP_SCHEMA, next_step=connection_next_step),
+    "udp": SchemaFlowFormStep(schema=UDP_SCHEMA, next_step=connection_next_step),
     "modbus": SchemaFlowFormStep(schema=MODBUS_SCHEMA, validate_user_input=validate_connection),
 }
 

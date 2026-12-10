@@ -36,14 +36,22 @@
         "title": "TCP",
         "data": {
           "host": "Host",
-          "port": "Porta"
+          "port": "Porta",
+          "advanced_options": "Mostrar as configurações avançadas do Modbus"
+        },
+        "data_description": {
+          "advanced_options": "Adiciona o ID do dispositivo Modbus e o tempo limite de resposta. Destinado a usuários experientes: um ID errado faz a integração não ler nada, então altere apenas se tiver certeza do que está fazendo."
         }
       },
       "udp": {
         "title": "UDP",
         "data": {
           "host": "Host",
-          "port": "Porta"
+          "port": "Porta",
+          "advanced_options": "Mostrar as configurações avançadas do Modbus"
+        },
+        "data_description": {
+          "advanced_options": "Adiciona o ID do dispositivo Modbus e o tempo limite de resposta. Destinado a usuários experientes: um ID errado faz a integração não ler nada, então altere apenas se tiver certeza do que está fazendo."
         }
       },
       "modbus": {
@@ -100,14 +108,22 @@
         "title": "TCP",
         "data": {
           "host": "Host",
-          "port": "Porta"
+          "port": "Porta",
+          "advanced_options": "Mostrar as configurações avançadas do Modbus"
+        },
+        "data_description": {
+          "advanced_options": "Adiciona o ID do dispositivo Modbus e o tempo limite de resposta. Destinado a usuários experientes: um ID errado faz a integração não ler nada, então altere apenas se tiver certeza do que está fazendo."
         }
       },
       "udp": {
         "title": "UDP",
         "data": {
           "host": "Host",
-          "port": "Porta"
+          "port": "Porta",
+          "advanced_options": "Mostrar as configurações avançadas do Modbus"
+        },
+        "data_description": {
+          "advanced_options": "Adiciona o ID do dispositivo Modbus e o tempo limite de resposta. Destinado a usuários experientes: um ID errado faz a integração não ler nada, então altere apenas se tiver certeza do que está fazendo."
         }
       },
       "modbus": {
