@@ -2,7 +2,8 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.number import NumberDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import Platform
-from typing import NamedTuple
+from collections.abc import Mapping
+from typing import Any, NamedTuple
 
 DOMAIN = "must_inverter"
 
@@ -23,12 +24,57 @@ DEFAULT_PARITY = "n"
 DEFAULT_STOPBITS = "1"
 DEFAULT_BYTESIZE = "8"
 
+# Options of the AC (grid) charger setpoint entity
+GRID_CHARGE_KEY = "GridMaxChargerCurrentSet"
+CONF_GRID_CHARGE_STEP = "grid_charge_step"
+CONF_GRID_CHARGE_MAX = "grid_charge_max"
+
+# Selector values, and therefore strings: HA submits the option as it is listed, so a
+# default of int 10 would be posted against options ("1", "5", "10") on a form that was
+# never touched. grid_charge_range() coerces whatever arrives with float().
+GRID_CHARGE_STEPS = ("1", "5", "10")
+DEFAULT_GRID_CHARGE_STEP = "10"
+# 0 means "take the ceiling of the model table"
+DEFAULT_GRID_CHARGE_MAX = 0
+# Below 20 A no supported model can be configured, and the protocol's own floor (1.0 A)
+# would let the slider drift to values no one uses
+GRID_CHARGE_MIN = 20
+# Register 20125 in protocol 1.4.15: 0.1 A per step, effective range 1.0-80.0 A
+GRID_CHARGE_PROTOCOL_MAX = 80
+
+
+# Safe charge rates (C) per battery type. LiFePO4 is fine at 0.3C; 0.5C and above are a
+# deliberate choice that costs cycle life, so they are not offered as a recommendation.
+BATTERY_C_RATES = {
+    "flooded": 0.10,
+    "sealed_lead": 0.20,
+    "agm": 0.20,
+    "gel": 0.20,
+    "lithium": 0.30,
+    "user_defined": 0.20,
+}
+DEFAULT_BATTERY_C_RATE = 0.20
+
 # model constants, needs to be lowercase otherwise hassfest checks fails...
 MODEL_PV1800 = "pv1800"  # Base model
 MODEL_PV1900 = "pv1900"
 MODEL_PH1100 = "ph1100"
 
 SUPPORTED_MODELS = [MODEL_PV1800, MODEL_PV1900, MODEL_PH1100]
+
+# Max AC charge current offered by default, keyed by the rated power (register 25203) reported
+# by the inverter. This is deliberately NOT the nameplate maximum: the vendor manuals allow
+# 60 A of grid charging on a 3 kW PV1800 (PRO/ECO/VPM II, "Table 3 Charge Mode Specifications"),
+# while the project keeps a conservative 30 A ceiling - the value the integration always had -
+# because the rest of the installation (DC breaker, battery bank) is sized for that. Owners whose
+# hardware is rated higher raise it with the `grid_charge_max` option, clamped to the protocol's
+# 1.0-80.0 A. pv1900 keeps its nameplate values: 80 A is the 4 kW EXP charger, not a guess.
+GRID_CHARGE_LIMITS = {
+    MODEL_PV1800: ((1000, 20), (1500, 20), (2200, 30), (6200, 30)),
+    MODEL_PV1900: ((4000, 80), (6200, 100), (8000, 120), (12000, 150)),
+}
+# Used when the inverter does not report a rated power or reports one above the table
+DEFAULT_GRID_CHARGE_LIMIT = {MODEL_PV1800: 30, MODEL_PV1900: 80}
 
 
 class Sensor(NamedTuple):
@@ -305,7 +351,8 @@ RANGES = {
     "InverterOutputVoltageSet":       lambda data: Range(220,   240,    1   ),
     "InverterOutputFrequencySet":     lambda data: Range(50,    60,     10  ),
     "InverterMaxDischargerCurrent":   lambda data: Range(1,     13,     0.1 ),
-    "GridMaxChargerCurrentSet":       lambda data: Range(20,    30,     10  ),
+    # GridMaxChargerCurrentSet is not here: its limits come from the model table and the
+    # entry options, see grid_charge_range()
     "MaxCombineChargerCurrent":       lambda data: Range(1,     80,     1   ),
     "InverterBatteryVoltageC":        lambda data: Range(0,     0xFFFF, 1   ),
     "InverterVoltageC":               lambda data: Range(0,     0xFFFF, 1   ),
@@ -410,3 +457,55 @@ def get_sensors_for_model(model: str) -> list:
     if model == MODEL_PV1900:
         return SENSORS_ARRAY + PV1900_SENSORS
     return SENSORS_ARRAY
+
+
+def grid_charge_model_max(model: str | None, data: dict) -> float:
+    """Return the max AC charge current of this model and rated power, from the nameplate table."""
+    # InverterMachineType reports "PV1800", the model constants are lowercase
+    table = GRID_CHARGE_LIMITS.get((model or "").lower())
+    if table is None:
+        # No such number on that model (PH1100 has BMS settings instead); keep the floor
+        return GRID_CHARGE_MIN
+    rated_power = data.get("RatedPower")
+    if rated_power:
+        for max_power, max_current in table:
+            if rated_power <= max_power:
+                return max_current
+    return DEFAULT_GRID_CHARGE_LIMIT[(model or "").lower()]
+
+
+def grid_charge_range(model: str | None, data: dict, options: Mapping[str, Any]) -> Range:
+    """Return the limits of the grid charge current number for this model and entry options."""
+    model_max = grid_charge_model_max(model, data)
+    # The protocol documents 1.0-80.0 A, but the 6.2-12 kW PV1900 EXP nameplates go up to
+    # 150 A, so the protocol value is a floor for the clamp rather than a cap
+    allowed = max(GRID_CHARGE_PROTOCOL_MAX, model_max)
+    override = float(options.get(CONF_GRID_CHARGE_MAX) or 0)
+    max_current = min(override, allowed) if override > 0 else model_max
+    step = float(options.get(CONF_GRID_CHARGE_STEP) or DEFAULT_GRID_CHARGE_STEP)
+    return Range(min(GRID_CHARGE_MIN, max_current), max_current, step)
+
+
+def battery_type_name(battery_type: str | int | None) -> str | None:
+    """Return the name of a battery type, from the raw register value or an option value."""
+    if isinstance(battery_type, int):
+        options = OPTIONS["BatteryType"]
+        return options[battery_type] if 0 <= battery_type < len(options) else None
+    return battery_type or None
+
+
+def battery_c_rate(battery_type: str | int | None) -> float:
+    """Return the recommended charge rate for a battery type, C."""
+    return BATTERY_C_RATES.get(battery_type_name(battery_type) or "", DEFAULT_BATTERY_C_RATE)
+
+
+def recommended_grid_charge_current(model: str | None, data: dict, options: Mapping[str, Any]) -> float | None:
+    """Return a current that is safe for the battery and inside what the charger delivers."""
+    capacity = data.get("BatteryAh")
+    if not capacity:
+        return None
+    limits = grid_charge_range(model, data, options)
+    wanted = float(capacity) * battery_c_rate(data.get("BatteryType"))
+    if limits.step > 1:
+        wanted = float(int(wanted / limits.step) * limits.step)
+    return max(limits.min, min(limits.max, round(wanted, 1)))

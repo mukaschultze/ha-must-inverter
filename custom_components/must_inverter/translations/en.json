@@ -48,14 +48,18 @@
       },
       "modbus": {
         "title": "Modbus advanced settings",
-        "description": "Leave this section unchanged unless you are seeing connection issues or need to adjust the modbus connection settings. The connection is tested when you submit.",
+        "description": "Leave this section unchanged unless you are seeing connection issues or need to adjust the modbus connection settings. The connection is tested when you submit. Max AC charge current 0 is automatic, which for this inverter is {grid_charge_auto}.",
         "data": {
           "device_id": "Device ID",
-          "timeout": "Timeout (seconds)"
+          "timeout": "Timeout (seconds)",
+          "grid_charge_max": "Max AC charge current (A, 0 = automatic)",
+          "grid_charge_step": "AC charge current step (A)"
         },
         "data_description": {
           "device_id": "The Modbus device ID (slave address) of the inverter. Default is 4 (0x04). Use this option only when there are multiple inverters connected to the same serial port (such as in cases of inverters running in parallel)",
-          "timeout": "How long to wait for the inverter to answer a request."
+          "timeout": "How long to wait for the inverter to answer a request.",
+          "grid_charge_max": "0 → {grid_charge_auto} — the model default for this inverter. Any other value is used as is; the protocol allows 1.0-80.0 A, so do not go above your charger's rating.",
+          "grid_charge_step": "Step of the 'Grid Max Charger Current' number. 10 is the granularity the vendor tables document for these models, so it stays the default; pick 1 if your unit stores finer values — a PV18-3024 PRO keeps every 0.1 A value, but check yours on its LCD."
         }
       }
     },
@@ -112,14 +116,18 @@
       },
       "modbus": {
         "title": "Modbus advanced settings",
-        "description": "Leave this section unchanged unless you are seeing connection issues or need to adjust the modbus connection settings. The connection is tested when you submit.",
+        "description": "Leave this section unchanged unless you are seeing connection issues or need to adjust the modbus connection settings. The connection is tested when you submit. Max AC charge current 0 is automatic, which for this inverter is {grid_charge_auto}.",
         "data": {
           "device_id": "Device ID",
-          "timeout": "Timeout (seconds)"
+          "timeout": "Timeout (seconds)",
+          "grid_charge_max": "Max AC charge current (A, 0 = automatic)",
+          "grid_charge_step": "AC charge current step (A)"
         },
         "data_description": {
           "device_id": "The Modbus device ID (slave address) of the inverter. Default is 4 (0x04). Use this option only when there are multiple inverters connected to the same serial port (such as in cases of inverters running in parallel)",
-          "timeout": "How long to wait for the inverter to answer a request."
+          "timeout": "How long to wait for the inverter to answer a request.",
+          "grid_charge_max": "0 → {grid_charge_auto} — the model default for this inverter. Any other value is used as is; the protocol allows 1.0-80.0 A, so do not go above your charger's rating.",
+          "grid_charge_step": "Step of the 'Grid Max Charger Current' number. 10 is the granularity the vendor tables document for these models, so it stays the default; pick 1 if your unit stores finer values — a PV18-3024 PRO keeps every 0.1 A value, but check yours on its LCD."
         }
       }
     },

@@ -48,14 +48,18 @@
       },
       "modbus": {
         "title": "Configurações avançadas do Modbus",
-        "description": "Deixe esta seção inalterada, a menos que você esteja tendo problemas de conexão ou precise ajustar as configurações de conexão do modbus. A conexão é testada ao enviar.",
+        "description": "Deixe esta seção inalterada, a menos que você esteja tendo problemas de conexão ou precise ajustar as configurações de conexão do modbus. A conexão é testada ao enviar. Corrente máxima de carga AC 0 é automático, que para este inversor é {grid_charge_auto}.",
         "data": {
           "device_id": "ID do dispositivo (Device ID)",
-          "timeout": "Tempo limite (Timeout), em segundos"
+          "timeout": "Tempo limite (Timeout), em segundos",
+          "grid_charge_max": "Corrente máxima de carga AC (A, 0 = automático)",
+          "grid_charge_step": "Passo da corrente de carga AC (A)"
         },
         "data_description": {
           "device_id": "O ID do dispositivo Modbus (slave address) do inversor. O padrão é 4 (0x04). Use esta opção somente quando existirem mais de um inversor conectados à mesma porta serial (como nos casos de inversores em paralelo)",
-          "timeout": "Tempo máximo de espera pela resposta do inversor."
+          "timeout": "Tempo máximo de espera pela resposta do inversor.",
+          "grid_charge_max": "0 → {grid_charge_auto} — o padrão da modelo para este inversor. Qualquer outro valor é usado como está; o protocolo permite 1,0-80,0 A, então não ultrapasse a placa do seu carregador.",
+          "grid_charge_step": "Passo do número 'Grid Max Charger Current'. 10 é a granularidade que as tabelas do fabricante documentam para estes modelos, por isso continua a ser o padrão; escolha 1 se a sua unidade guardar valores mais finos — um PV18-3024 PRO guarda qualquer valor de 0,1 A, mas confirme no LCD do seu."
         }
       }
     },
@@ -112,14 +116,18 @@
       },
       "modbus": {
         "title": "Configurações avançadas do Modbus",
-        "description": "Deixe esta seção inalterada, a menos que você esteja tendo problemas de conexão ou precise ajustar as configurações de conexão do modbus. A conexão é testada ao enviar.",
+        "description": "Deixe esta seção inalterada, a menos que você esteja tendo problemas de conexão ou precise ajustar as configurações de conexão do modbus. A conexão é testada ao enviar. Corrente máxima de carga AC 0 é automático, que para este inversor é {grid_charge_auto}.",
         "data": {
           "device_id": "ID do dispositivo (Device ID)",
-          "timeout": "Tempo limite (Timeout), em segundos"
+          "timeout": "Tempo limite (Timeout), em segundos",
+          "grid_charge_max": "Corrente máxima de carga AC (A, 0 = automático)",
+          "grid_charge_step": "Passo da corrente de carga AC (A)"
         },
         "data_description": {
           "device_id": "O ID do dispositivo Modbus (slave address) do inversor. O padrão é 4 (0x04). Use esta opção somente quando existirem mais de um inversor conectados à mesma porta serial (como nos casos de inversores em paralelo)",
-          "timeout": "Tempo máximo de espera pela resposta do inversor."
+          "timeout": "Tempo máximo de espera pela resposta do inversor.",
+          "grid_charge_max": "0 → {grid_charge_auto} — o padrão da modelo para este inversor. Qualquer outro valor é usado como está; o protocolo permite 1,0-80,0 A, então não ultrapasse a placa do seu carregador.",
+          "grid_charge_step": "Passo do número 'Grid Max Charger Current'. 10 é a granularidade que as tabelas do fabricante documentam para estes modelos, por isso continua a ser o padrão; escolha 1 se a sua unidade guardar valores mais finos — um PV18-3024 PRO guarda qualquer valor de 0,1 A, mas confirme no LCD do seu."
         }
       }
     },
