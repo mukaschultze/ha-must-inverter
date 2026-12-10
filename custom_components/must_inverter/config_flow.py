@@ -1,4 +1,5 @@
 import logging
+import os
 import probatio as vol
 
 from collections.abc import Mapping
@@ -139,6 +140,21 @@ MODBUS_SCHEMA = vol.Schema(
 )
 
 
+def _same_endpoint(left: tuple, right: tuple) -> bool:
+    """Return whether two endpoints address the same device, following /dev/serial/by-id links.
+
+    A serial endpoint is the path it was configured with, so `/dev/ttyUSB0` and its
+    `/dev/serial/by-id/...` symlink look like two different devices even though they are one
+    port. Treating them as different leaves the loaded entry holding the port while the probe
+    opens it again, and the probe then fails with "could not open serial port".
+    """
+    if left == right:
+        return True
+    if left[0] == right[0] == "serial":
+        return os.path.realpath(str(left[1])) == os.path.realpath(str(right[1]))
+    return False
+
+
 async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict[str, Any]) -> dict[str, Any]:
     """Check the inverter answers over the connection settings entered in the previous steps."""
     flow = handler.parent_handler
@@ -157,7 +173,7 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
     relinking = False
     if entry is not None and entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY):
         current = create_modbus_params(entry.options)
-        if current.endpoint == params.endpoint and current != params:
+        if _same_endpoint(current.endpoint, params.endpoint) and current != params:
             relinking = await hass.config_entries.async_unload(entry.entry_id)
 
     # The connection's timeout is the largest one its units ask for, recorded per unit
@@ -168,7 +184,7 @@ async def validate_connection(handler: SchemaCommonFlowHandler, user_input: dict
     holders = {
         entry_id
         for info in async_get_connection_info(hass)
-        if info.endpoint == params.endpoint
+        if _same_endpoint(info.endpoint, params.endpoint)
         for entry_id, unit_ids in info.units.items()
         if options[CONF_DEVICE_ID] in unit_ids
     }
