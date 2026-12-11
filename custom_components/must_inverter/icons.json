@@ -95,6 +95,8 @@
             "inverterwarningmessage": { "default": "mdi:alert-outline" },
             "battpower": { "default": "mdi:home-battery-outline" },
             "battcurrent": { "default": "mdi:current-dc" },
+            "batterychargeenergy": { "default": "mdi:battery-plus" },
+            "batterydischargeenergy": { "default": "mdi:battery-minus" },
             "batterystateofhealth": { "default": "mdi:battery-heart-variant" },
             "pv1chargercurrent": { "default": "mdi:current-dc" },
             "pv2chargercurrent": { "default": "mdi:current-dc" },

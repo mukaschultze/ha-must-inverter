@@ -32,7 +32,7 @@ SUPPORTED_MODELS = [MODEL_PV1800, MODEL_PV1900, MODEL_PH1100]
 
 
 class Sensor(NamedTuple):
-    address: int
+    address: int | None
     name: str
     coeff: float | None
     unit: str | None
@@ -45,6 +45,31 @@ class Range(NamedTuple):
     min: float | int
     max: float | int
     step: float | int
+
+
+# Sensors that are not read from the inverter: MustInverter computes their value
+# (Riemann sum over BattPower) and their state has to survive a restart, so they
+# get a RestoreSensor entity instead of a plain one.
+COMPUTED_SENSORS = ("BatteryChargeEnergy", "BatteryDischargeEnergy")
+
+
+def add_energy(
+    power_w: float, seconds: float, charged_wh: float, discharged_wh: float, max_seconds: float
+) -> tuple[float, float]:
+    """Add one Riemann step of `power_w` over `seconds` to the battery counters.
+
+    Positive power charges the battery, negative power discharges it, and the
+    discharged counter is kept positive like the inverter's own registers.
+
+    `seconds` is capped at `max_seconds`: after an outage the inverter reports
+    the power it has *now*, so integrating the whole gap would invent energy and
+    put it in the wrong counter whenever the battery switched direction.
+    """
+    seconds = max(0.0, min(seconds, max_seconds))
+    energy_wh = power_w * seconds / 3600.0
+    if energy_wh >= 0:
+        return charged_wh + energy_wh, discharged_wh
+    return charged_wh, discharged_wh - energy_wh
 
 
 # fmt: off
@@ -170,6 +195,9 @@ SENSORS_ARRAY = [
     Sensor(25265, "InverterWarningMessage",          None,    None,     Platform.SENSOR,               None,                              True,  ),
     Sensor(25273, "BattPower",                       None,    "W",      Platform.SENSOR,               SensorDeviceClass.POWER,           True,  ),
     Sensor(25274, "BattCurrent",                     None,    "A",      Platform.SENSOR,               SensorDeviceClass.CURRENT,         True,  ),
+    # Computed in __init__.py from BattPower: no register of their own, hence address None
+    Sensor(None,  "BatteryChargeEnergy",     None,    "kWh",    Platform.SENSOR,               SensorDeviceClass.ENERGY,          True,  ),
+    Sensor(None,  "BatteryDischargeEnergy",  None,    "kWh",    Platform.SENSOR,               SensorDeviceClass.ENERGY,          True,  ),
     Sensor(25277, "RatedPowerW",                     None,    "W",      Platform.SENSOR,               SensorDeviceClass.POWER,           False, ),
 ]
 

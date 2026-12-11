@@ -363,6 +363,8 @@
       "inverterwarningmessage": { "name": "Mensagem de alerta (Inversor)" },
       "battpower": { "name": "Potência da bateria" },
       "battcurrent": { "name": "Corrente da bateria" },
+      "batterychargeenergy": { "name": "Energia de carga da bateria" },
+      "batterydischargeenergy": { "name": "Energia de descarga da bateria" },
       "ratedpowerw": { "name": "Potência nominal (W)" },
       "stateofcharge": { "name": "Carga da bateria" },
       "batterystateofhealth": { "name": "Saúde da bateria" },

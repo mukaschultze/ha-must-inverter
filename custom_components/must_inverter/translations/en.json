@@ -375,6 +375,8 @@
       "inverterwarningmessage": { "name": "Warning Message (Inverter)" },
       "battpower": { "name": "Battery Power" },
       "battcurrent": { "name": "Battery Current" },
+      "batterychargeenergy": { "name": "Battery Charge Energy" },
+      "batterydischargeenergy": { "name": "Battery Discharge Energy" },
       "ratedpowerw": { "name": "Rated Power Watts" },
       "stateofcharge": { "name": "Battery State Of Charge" },
       "batterystateofhealth": { "name": "Battery State Of Health" },

@@ -2,11 +2,11 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import SensorEntity, SensorStateClass, RestoreSensor
 from homeassistant.const import Platform, UnitOfEnergy
 from homeassistant.core import callback
 
-from .const import DOMAIN, OPTIONS, Sensor
+from .const import COMPUTED_SENSORS, DOMAIN, OPTIONS, Sensor
 from .__init__ import MustInverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -20,7 +20,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     for sensor_info in sensors:
         if sensor_info.platform == Platform.SENSOR:
-            sensor = MustInverterSensor(inverter, sensor_info)
+            # Computed sensors have no register and must keep their total over a
+            # restart, so they are backed by RestoreSensor.
+            if sensor_info.name in COMPUTED_SENSORS:
+                sensor = MustInverterEnergySensor(inverter, sensor_info)
+            else:
+                sensor = MustInverterSensor(inverter, sensor_info)
             entities.append(sensor)
 
     async_add_entities(entities)
@@ -87,3 +92,27 @@ class MustInverterSensor(SensorEntity):
     @property
     def available(self) -> dict[str, Any] | None:
         return self._inverter.available and self._key in self._inverter.data
+
+
+class MustInverterEnergySensor(MustInverterSensor, RestoreSensor):
+    """Computed energy sensor whose total is restored after a restart.
+
+    The value itself comes from the inverter object (see MustInverter._accumulate_energy);
+    this class only seeds that counter with the total Home Assistant recorded
+    before the restart.
+    """
+
+    async def async_added_to_hass(self):
+        last_data = await self.async_get_last_sensor_data()
+        if last_data and last_data.native_value is not None:
+            self._inverter.restore_battery_energy(self._key, float(last_data.native_value))
+        self._inverter.async_add_must_inverter_sensor(self._inverter_data_updated)
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._inverter.async_remove_must_inverter_sensor(self._inverter_data_updated)
+
+    @property
+    def available(self) -> bool:
+        # A computed sensor has no register of its own, so the inverter being
+        # readable is all it needs.
+        return self._inverter.available

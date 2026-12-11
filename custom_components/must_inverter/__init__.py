@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import contextlib
+from time import monotonic
 
 from datetime import timedelta
 
@@ -37,6 +38,7 @@ from .const import (
     get_sensors_for_model,
     MODEL_PV1900,
     MODEL_PH1100,
+    add_energy,
 )
 
 from .mapper import (
@@ -64,6 +66,12 @@ PLATFORMS = [
     Platform.TIME,
 ]
 _LOGGER = logging.getLogger(__name__)
+
+# A poll that arrives later than this many scan intervals is not integrated over
+# its whole gap: after an outage the inverter reports the power it has *now*, and
+# spreading that over the minutes it was unreachable invents energy (in the wrong
+# counter, whenever the battery switched between charging and discharging).
+MAX_ENERGY_GAP_POLLS = 3
 
 # Only set up from config entries, there is no YAML configuration
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -198,6 +206,11 @@ class MustInverter:
         self.available = False
         self.registers = {}
         self.data = {}
+        # Riemann sum battery energy accumulators (Wh) and the monotonic time of
+        # the last poll whose reading was integrated (see _accumulate_energy)
+        self._batt_energy_charged_wh = 0.0
+        self._batt_energy_discharged_wh = 0.0
+        self._last_successful_poll = monotonic()
 
     @callback
     def async_add_must_inverter_sensor(self, update_callback):
@@ -218,6 +231,53 @@ class MustInverter:
             self._unsub_interval_method()
             self._unsub_interval_method = None
 
+    @callback
+    def restore_battery_energy(self, key, kwh) -> None:
+        """Seed an energy counter with the total Home Assistant restored (kWh).
+
+        Called by the energy sensors when they come back after a restart, so the
+        counters continue instead of starting from zero.
+        """
+        if key == "BatteryChargeEnergy":
+            self._batt_energy_charged_wh = kwh * 1000.0
+        elif key == "BatteryDischargeEnergy":
+            self._batt_energy_discharged_wh = kwh * 1000.0
+        else:
+            return
+        # Don't charge the time Home Assistant was down to the first poll.
+        self._last_successful_poll = monotonic()
+        # Publish it right away: the entity writes its first state after this
+        # call, and the counters were still zero in the setup-time poll, so
+        # without this the sensor dips to 0 and `total_increasing` sees a meter
+        # reset on every restart.
+        self._publish_energy()
+        _LOGGER.debug("restored %s from %s kWh", key, kwh)
+
+    @callback
+    def _publish_energy(self) -> None:
+        self.data["BatteryChargeEnergy"] = self._batt_energy_charged_wh / 1000.0
+        self.data["BatteryDischargeEnergy"] = self._batt_energy_discharged_wh / 1000.0
+
+    @callback
+    def _accumulate_energy(self) -> None:
+        """Integrate BattPower into the battery energy counters (Wh)."""
+        now = monotonic()
+        elapsed = now - self._last_successful_poll
+        self._last_successful_poll = now
+        batt_power = self.data.get("BattPower")
+        if batt_power is None:
+            # The range carrying BattPower was skipped in this poll: the interval
+            # is dropped rather than attributed to whatever the next poll reads.
+            return
+        self._batt_energy_charged_wh, self._batt_energy_discharged_wh = add_energy(
+            batt_power,
+            elapsed,
+            self._batt_energy_charged_wh,
+            self._batt_energy_discharged_wh,
+            MAX_ENERGY_GAP_POLLS * self._scan_interval.total_seconds(),
+        )
+        self._publish_energy()
+
     async def _async_refresh_modbus_data(self, now=None):
         if self._reading:
             # Not a failed poll, so it leaves availability as it is
@@ -231,6 +291,10 @@ class MustInverter:
         except Exception:
             _LOGGER.exception("error reading inverter data", exc_info=True)
             update_result = False
+
+        # Accumulate battery energy from BattPower on successful polls
+        if update_result:
+            self._accumulate_energy()
 
         # Entities go unavailable while the inverter can't be read, rather than
         # showing the last values it reported. Refresh them on every good poll
