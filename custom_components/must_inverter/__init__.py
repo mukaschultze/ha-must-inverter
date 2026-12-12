@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import contextlib
+from time import monotonic
 
 from datetime import timedelta
 
@@ -37,6 +38,8 @@ from .const import (
     get_sensors_for_model,
     MODEL_PV1900,
     MODEL_PH1100,
+    MONOTONIC_ENERGY,
+    stabilise_energy,
 )
 
 from .mapper import (
@@ -198,6 +201,12 @@ class MustInverter:
         self.available = False
         self.registers = {}
         self.data = {}
+        # Distance (kWh) between each published cumulative counter and the register,
+        # so a reset of the inverter's counters does not restart the history
+        self._energy_offsets = dict.fromkeys(MONOTONIC_ENERGY, 0.0)
+        self._energy_last = {}
+        self._energy_restored = {}
+        self._last_poll = monotonic()
 
     @callback
     def async_add_must_inverter_sensor(self, update_callback):
@@ -218,6 +227,43 @@ class MustInverter:
             self._unsub_interval_method()
             self._unsub_interval_method = None
 
+    @callback
+    def set_energy_offset(self, key, published) -> None:
+        """Seed a cumulative counter's offset from the value Home Assistant restored.
+
+        Called by the energy entities when they come back after a restart: the
+        distance between that total and the register is what a reset already moved,
+        and it has to survive the restart.
+        """
+        if key not in MONOTONIC_ENERGY:
+            return
+        if key in self._energy_last:
+            self._energy_offsets[key] = max(0.0, published - self._energy_last[key])
+            # Republish now: the setup-time poll ran before the entities existed and
+            # left the raw register in `data`. Without this the first state a
+            # restored sensor writes is the register (0 after a reset), the recorder
+            # sees a drop and books it as another meter reset in the statistics.
+            self.data[key] = self._energy_last[key] + self._energy_offsets[key]
+        else:
+            self._energy_restored[key] = published
+
+    @callback
+    def _stabilise_energy(self, elapsed) -> None:
+        """Publish the cumulative counters as monotonic values (see const)."""
+        for key in MONOTONIC_ENERGY:
+            value = self.data.get(key)
+            if value is None:
+                continue
+            restored = self._energy_restored.pop(key, None)
+            if restored is not None and key not in self._energy_last:
+                self._energy_offsets[key] = max(0.0, restored - value)
+            published, last, offset = stabilise_energy(
+                value, self._energy_last.get(key), self._energy_offsets[key], elapsed
+            )
+            self._energy_last[key] = last
+            self._energy_offsets[key] = offset
+            self.data[key] = published
+
     async def _async_refresh_modbus_data(self, now=None):
         if self._reading:
             # Not a failed poll, so it leaves availability as it is
@@ -235,6 +281,11 @@ class MustInverter:
         # Entities go unavailable while the inverter can't be read, rather than
         # showing the last values it reported. Refresh them on every good poll
         # and whenever availability flips.
+        if update_result:
+            now_monotonic = monotonic()
+            self._stabilise_energy(now_monotonic - self._last_poll)
+            self._last_poll = now_monotonic
+
         if update_result or self.available:
             self.available = update_result
             for update_callback in self._callbacks:

@@ -2,11 +2,11 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import SensorEntity, SensorStateClass, RestoreSensor
 from homeassistant.const import Platform, UnitOfEnergy
 from homeassistant.core import callback
 
-from .const import DOMAIN, OPTIONS, Sensor
+from .const import DOMAIN, MONOTONIC_ENERGY, OPTIONS, Sensor
 from .__init__ import MustInverter
 
 _LOGGER = logging.getLogger(__name__)
@@ -20,7 +20,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     for sensor_info in sensors:
         if sensor_info.platform == Platform.SENSOR:
-            sensor = MustInverterSensor(inverter, sensor_info)
+            # The inverter's cumulative counters need their published total
+            # restored, so a reset of the register does not restart the history.
+            if sensor_info.name in MONOTONIC_ENERGY:
+                sensor = MustInverterAccumulatedSensor(inverter, sensor_info)
+            else:
+                sensor = MustInverterSensor(inverter, sensor_info)
             entities.append(sensor)
 
     async_add_entities(entities)
@@ -87,3 +92,21 @@ class MustInverterSensor(SensorEntity):
     @property
     def available(self) -> dict[str, Any] | None:
         return self._inverter.available and self._key in self._inverter.data
+
+
+class MustInverterAccumulatedSensor(MustInverterSensor, RestoreSensor):
+    """A cumulative energy counter published as `register + offset`.
+
+    The value itself still comes from the register; what is restored is the
+    distance between the published total and the register, which grows when the
+    inverter's counters are reset ("Remove accumulated data").
+    """
+
+    async def async_added_to_hass(self):
+        last_data = await self.async_get_last_sensor_data()
+        if last_data and last_data.native_value is not None:
+            self._inverter.set_energy_offset(self._key, float(last_data.native_value))
+        self._inverter.async_add_must_inverter_sensor(self._inverter_data_updated)
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._inverter.async_remove_must_inverter_sensor(self._inverter_data_updated)

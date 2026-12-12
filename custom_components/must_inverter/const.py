@@ -47,6 +47,57 @@ class Range(NamedTuple):
     step: float | int
 
 
+# The inverter's cumulative energy counters. They are published as
+# `register + offset` so that pressing "Remove accumulated data" (or a corrupted
+# frame) does not look like a meter reset to a `total_increasing` sensor.
+MONOTONIC_ENERGY = (
+    "AccumulatedPower",
+    "AccumulatedChargerPower",
+    "AccumulatedDischargerPower",
+    "AccumulatedBuyPower",
+    "AccumulatedSellPower",
+    "AccumulatedLoadPower",
+    "AccumulatedSelfUsePower",
+    "AccumulatedPvSellPower",
+    "AccumulatedGridChargerPower",
+    "TotalPvEnergy",
+    "TotalLoadEnergy",
+    "TotalBatteryChargeEnergy",
+    "TotalBatteryDischargeEnergy",
+    "TotalInverterChargeEnergy",
+    "TotalInverterDischargeEnergy",
+    "TotalGridChargeEnergy",
+    "TotalGridDischargeEnergy",
+    "TotalMainsChargeEnergyCT",
+    "TotalMainsDischargeEnergyCT",
+)
+
+
+def stabilise_energy(
+    value: float, last: float | None, offset: float, elapsed: float, max_rate: float = 20.0
+) -> tuple[float, float, float]:
+    """Keep one cumulative energy counter monotonic, in kWh.
+
+    `value` is what the register reports now, `last` the previous reading, `offset`
+    the distance between the published value and the register, `elapsed` seconds
+    since the last accepted reading.
+
+    Returns `(published, last, offset)`. A drop of the register means the user
+    pressed "Remove accumulated data" (or the firmware reset it): the offset grows
+    by the drop, so the published total stays continuous. A jump larger than any
+    plausible rate is a corrupted frame and is ignored — the previous reading is
+    kept, the next poll gets a fresh one.
+    """
+    if last is None:
+        return value + offset, value, offset
+    if value < last:
+        offset += last - value
+        return value + offset, value, offset
+    if value - last > max(0.2, max_rate * elapsed / 3600.0):
+        return last + offset, last, offset
+    return value + offset, value, offset
+
+
 # fmt: off
 # Base sensors, valid for all models
 SENSORS_ARRAY = [
