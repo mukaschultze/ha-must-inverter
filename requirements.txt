@@ -1,6 +1,6 @@
 colorlog==6.9.0
 homeassistant==2026.10.0
-ruff==0.16.9
+ruff==0.17.8
 aiofiles==25.1.0
 # Pinned to Home Assistant 2026.10.0 requirements_all.txt, so imports resolve in the
 # editor and the shared modbus connections and ESPHome serial proxies work in
