@@ -8,5 +8,5 @@ aiofiles==25.1.0
 # at runtime.
 modbus-connection[tmodbus]==4.12.3
 tmodbus==0.6.2
-serialx==1.11.0
+serialx==1.15.1
 aioesphomeapi==46.6.0
